@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ServiceCentre.Api/ServiceCentre.Api.csproj" />
+    <Project Path="src/ServiceCentre.Application/ServiceCentre.Application.csproj" />
+    <Project Path="src/ServiceCentre.Domain/ServiceCentre.Domain.csproj" />
+    <Project Path="src/ServiceCentre.Infrastructure/ServiceCentre.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ServiceCentre.IntegrationTests/ServiceCentre.IntegrationTests.csproj" />
+    <Project Path="tests/ServiceCentre.UnitTests/ServiceCentre.UnitTests.csproj" />
+  </Folder>
+</Solution>

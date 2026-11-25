@@ -1,0 +1,6 @@
+@ServiceCentre.Api_HostAddress = http://localhost:5288
+
+GET {{ServiceCentre.Api_HostAddress}}/health
+Accept: application/json
+
+###

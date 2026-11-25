@@ -1,0 +1,6 @@
+<Project>
+  <!-- Applies to every project under src/: production code must build without warnings. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
