@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceCentre.Application.Abstractions;
+using ServiceCentre.Infrastructure.Auth;
 using ServiceCentre.Infrastructure.Persistence;
+using ServiceCentre.Infrastructure.Time;
 
 namespace ServiceCentre.Infrastructure;
 
@@ -21,6 +23,12 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
         // Same scoped instance whether a class asks for AppDbContext or IAppDbContext.
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton(JwtOptions.FromConfiguration(config));
+        services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddSingleton<IPasswordHasher, PasswordHasherAdapter>();
 
         return services;
     }
