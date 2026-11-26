@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceCentre.Application.Auth;
+using ServiceCentre.Application.Customers;
 using ServiceCentre.Application.Users;
 
 namespace ServiceCentre.Application;
@@ -13,6 +14,8 @@ public static class DependencyInjection
 
         services.AddScoped<AuthService>();
         services.AddScoped<UserService>();
+        services.AddScoped<CustomerService>();
+        services.AddScoped<DeviceService>();
 
         return services;
     }
