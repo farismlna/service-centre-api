@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceCentre.Application.Auth;
+using ServiceCentre.Application.Users;
 
 namespace ServiceCentre.Application;
 
@@ -11,6 +12,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
 
         services.AddScoped<AuthService>();
+        services.AddScoped<UserService>();
 
         return services;
     }

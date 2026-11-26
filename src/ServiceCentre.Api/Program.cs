@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ServiceCentre.Api.Infrastructure;
 using ServiceCentre.Application;
 using ServiceCentre.Infrastructure;
@@ -11,7 +12,10 @@ builder.Services.AddJwtAuth(builder.Configuration);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddControllers(o => o.Filters.Add<ValidationFilter>());
+builder.Services
+    .AddControllers(o => o.Filters.Add<ValidationFilter>())
+    // Enums travel as names ("Technician") instead of numbers (2) in request and response JSON.
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
