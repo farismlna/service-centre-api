@@ -20,7 +20,10 @@ public class ServiceTicketConfiguration : IEntityTypeConfiguration<ServiceTicket
 
         // Parts and History are exposed as read-only collections; EF reads and writes
         // the private backing fields (_parts, _history) instead.
-        b.HasMany(t => t.Parts).WithOne().HasForeignKey(p => p.TicketId).OnDelete(DeleteBehavior.Restrict);
+        // A part line only exists as part of its ticket. ClientCascade lets EF delete the row when
+        // ServiceTicket.RemovePart drops it from the collection (an "orphan"), while the database
+        // FK stays NO ACTION, so nothing is ever cascade-deleted by SQL Server itself.
+        b.HasMany(t => t.Parts).WithOne().HasForeignKey(p => p.TicketId).OnDelete(DeleteBehavior.ClientCascade);
         b.Navigation(t => t.Parts).UsePropertyAccessMode(PropertyAccessMode.Field);
         b.HasMany(t => t.History).WithOne().HasForeignKey(h => h.TicketId).OnDelete(DeleteBehavior.Restrict);
         b.Navigation(t => t.History).UsePropertyAccessMode(PropertyAccessMode.Field);

@@ -160,6 +160,34 @@ public class TicketService(IAppDbContext db, IClock clock, ICurrentUser currentU
         return await GetAsync(id, ct);
     }
 
+    public async Task<TicketPartDto> AddPartAsync(int id, AddTicketPartRequest request, CancellationToken ct)
+    {
+        var ticket = await LoadForUpdateAsync(id, ct);
+        EnsureCanWorkOn(ticket);
+        var part = await db.SpareParts.SingleOrDefaultAsync(p => p.Id == request.SparePartId, ct)
+            ?? throw new NotFoundException("Spare part", request.SparePartId);
+
+        var line = ticket.AddPart(part, request.Quantity); // deducts stock in memory
+
+        // One SaveChanges = one transaction: INSERT the ticket line + UPDATE the stock.
+        // The stock UPDATE carries "WHERE RowVersion = <value we read>". If another request
+        // changed this spare part since we loaded it, no row matches, EF throws
+        // DbUpdateConcurrencyException, the transaction rolls back and the API answers
+        // 409 stock.concurrency_conflict — so two technicians can never both take the last unit.
+        await db.SaveChangesAsync(ct);
+
+        return new TicketPartDto(line.Id, part.Id, part.Sku, part.Name, line.Quantity, line.UnitPrice, line.Quantity * line.UnitPrice);
+    }
+
+    public async Task RemovePartAsync(int id, int ticketPartId, CancellationToken ct)
+    {
+        var ticket = await LoadForUpdateAsync(id, ct);
+        EnsureCanWorkOn(ticket);
+
+        ticket.RemovePart(ticketPartId); // restocks; unknown id -> ticket.part_not_found (404)
+        await db.SaveChangesAsync(ct);
+    }
+
     // Tracked load with the spare parts, because cancelling or removing a part restocks them.
     private async Task<ServiceTicket> LoadForUpdateAsync(int id, CancellationToken ct) =>
         await db.ServiceTickets

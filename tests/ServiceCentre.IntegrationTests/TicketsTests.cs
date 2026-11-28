@@ -4,50 +4,13 @@ using System.Text.Json;
 using ServiceCentre.Domain.Users;
 using ServiceCentre.IntegrationTests.Infrastructure;
 using Shouldly;
+using static ServiceCentre.IntegrationTests.Infrastructure.TestData;
 
 namespace ServiceCentre.IntegrationTests;
 
 [Collection("api")]
 public class TicketsTests(ApiFactory factory)
 {
-    // ---- helpers ----
-
-    private sealed record Technician(int Id, string FullName, HttpClient Client);
-
-    private async Task<Technician> NewTechnicianAsync()
-    {
-        var (user, password) = await factory.CreateUserAsync(UserRole.Technician);
-        return new Technician(user.Id, user.FullName, await factory.LoginAsync(user.Username, password));
-    }
-
-    private static async Task<(int CustomerId, int DeviceId)> NewDeviceAsync(HttpClient frontDesk)
-    {
-        var phone = "08" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999);
-        var customer = await frontDesk.PostAsJsonAsync("/api/customers", new { name = $"Tiket {Guid.NewGuid():N}"[..20], phone });
-        customer.EnsureSuccessStatusCode();
-        var customerId = (await customer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-
-        var device = await frontDesk.PostAsJsonAsync($"/api/customers/{customerId}/devices", new { type = "Laptop", brand = "Asus", model = "VivoBook 14" });
-        device.EnsureSuccessStatusCode();
-        return (customerId, (await device.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32());
-    }
-
-    private static async Task<JsonElement> CreateTicketAsync(HttpClient frontDesk, int? technicianId = null)
-    {
-        var (_, deviceId) = await NewDeviceAsync(frontDesk);
-        var response = await frontDesk.PostAsJsonAsync("/api/tickets", new { deviceId, complaint = "Laptop mati total", technicianId });
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
-
-    private static int Id(JsonElement ticket) => ticket.GetProperty("id").GetInt32();
-
-    private static Task<HttpResponseMessage> PatchStatusAsync(HttpClient client, int ticketId, string status) =>
-        client.PatchAsJsonAsync($"/api/tickets/{ticketId}/status", new { status });
-
-    private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response) =>
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var code) ? code.GetString() : null;
-
     // ---- create ----
 
     [Fact]
@@ -105,7 +68,7 @@ public class TicketsTests(ApiFactory factory)
     [Fact]
     public async Task Technician_cannot_create_ticket_403()
     {
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
 
         (await technician.Client.PostAsJsonAsync("/api/tickets", new { deviceId = 1, complaint = "x" }))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -117,7 +80,7 @@ public class TicketsTests(ApiFactory factory)
     public async Task Get_detail_includes_customer_device_and_technician()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
         var created = await CreateTicketAsync(cashier, technician.Id);
 
         var detail = await cashier.GetFromJsonAsync<JsonElement>($"/api/tickets/{Id(created)}");
@@ -134,8 +97,8 @@ public class TicketsTests(ApiFactory factory)
     public async Task Technician_list_defaults_to_own_tickets()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var me = await NewTechnicianAsync();
-        var other = await NewTechnicianAsync();
+        var me = await NewTechnicianAsync(factory);
+        var other = await NewTechnicianAsync(factory);
         var mine = await CreateTicketAsync(cashier, me.Id);
         await CreateTicketAsync(cashier, other.Id);
 
@@ -149,8 +112,8 @@ public class TicketsTests(ApiFactory factory)
     public async Task Technician_can_see_all_with_assignedToMe_false()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var me = await NewTechnicianAsync();
-        var other = await NewTechnicianAsync();
+        var me = await NewTechnicianAsync(factory);
+        var other = await NewTechnicianAsync(factory);
         var theirs = await CreateTicketAsync(cashier, other.Id);
         var code = theirs.GetProperty("code").GetString();
 
@@ -186,7 +149,7 @@ public class TicketsTests(ApiFactory factory)
     public async Task Cashier_assigns_technician_who_then_starts_work()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
         var ticketId = Id(await CreateTicketAsync(cashier));
 
         var assign = await cashier.PutAsJsonAsync($"/api/tickets/{ticketId}/technician", new { technicianId = technician.Id });
@@ -213,7 +176,7 @@ public class TicketsTests(ApiFactory factory)
     public async Task Technician_starts_and_completes_own_ticket()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
         var ticketId = Id(await CreateTicketAsync(cashier, technician.Id));
 
         (await PatchStatusAsync(technician.Client, ticketId, "InProgress")).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -237,8 +200,8 @@ public class TicketsTests(ApiFactory factory)
     public async Task Technician_cannot_change_other_technicians_ticket_403()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var owner = await NewTechnicianAsync();
-        var intruder = await NewTechnicianAsync();
+        var owner = await NewTechnicianAsync(factory);
+        var intruder = await NewTechnicianAsync(factory);
         var ticketId = Id(await CreateTicketAsync(cashier, owner.Id));
 
         (await PatchStatusAsync(intruder.Client, ticketId, "InProgress")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -250,7 +213,7 @@ public class TicketsTests(ApiFactory factory)
     public async Task Cashier_cannot_start_work_403()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
         var ticketId = Id(await CreateTicketAsync(cashier, technician.Id));
 
         (await PatchStatusAsync(cashier, ticketId, "InProgress")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -260,7 +223,7 @@ public class TicketsTests(ApiFactory factory)
     public async Task Technician_cannot_cancel_403()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
         var ticketId = Id(await CreateTicketAsync(cashier, technician.Id));
 
         (await PatchStatusAsync(technician.Client, ticketId, "Cancelled")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -294,7 +257,7 @@ public class TicketsTests(ApiFactory factory)
     public async Task Invalid_transition_returns_409_with_code()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
         var ticketId = Id(await CreateTicketAsync(cashier, technician.Id));
 
         var response = await PatchStatusAsync(technician.Client, ticketId, "Completed"); // skips InProgress
@@ -321,7 +284,7 @@ public class TicketsTests(ApiFactory factory)
     public async Task Diagnosis_after_completed_returns_409()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
-        var technician = await NewTechnicianAsync();
+        var technician = await NewTechnicianAsync(factory);
         var ticketId = Id(await CreateTicketAsync(cashier, technician.Id));
         await PatchStatusAsync(technician.Client, ticketId, "InProgress");
         await PatchStatusAsync(technician.Client, ticketId, "Completed");

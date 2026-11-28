@@ -28,6 +28,8 @@ public record UpdateDiagnosisRequest(string? Diagnosis, decimal LabourCost);
 
 public record ChangeStatusRequest(TicketStatus Status, string? Note);
 
+public record AddTicketPartRequest(int SparePartId, int Quantity);
+
 public record TicketListQuery : PagedQuery
 {
     // Newest tickets first unless the client asks otherwise.

@@ -405,7 +405,7 @@ namespace ServiceCentre.Infrastructure.Persistence.Migrations
                     b.HasOne("ServiceCentre.Domain.Tickets.ServiceTicket", null)
                         .WithMany("Parts")
                         .HasForeignKey("TicketId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired();
 
                     b.Navigation("SparePart");

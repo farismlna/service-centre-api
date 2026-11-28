@@ -50,6 +50,28 @@ public class TicketsController(TicketService tickets) : ControllerBase
     public Task<TicketDetailDto> UpdateDiagnosis(int id, UpdateDiagnosisRequest request, CancellationToken ct) =>
         tickets.UpdateDiagnosisAsync(id, request, ct);
 
+    [HttpPost("{id:int}/parts")]
+    [Authorize(Roles = "Admin,Technician")]
+    [ProducesResponseType<TicketPartDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<TicketPartDto>> AddPart(int id, AddTicketPartRequest request, CancellationToken ct)
+    {
+        var line = await tickets.AddPartAsync(id, request, ct);
+        // The line is part of the ticket, so Location points at the ticket that now lists it.
+        return CreatedAtAction(nameof(Get), new { id }, line);
+    }
+
+    [HttpDelete("{id:int}/parts/{partId:int}")]
+    [Authorize(Roles = "Admin,Technician")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RemovePart(int id, int partId, CancellationToken ct)
+    {
+        await tickets.RemovePartAsync(id, partId, ct);
+        return NoContent();
+    }
+
     [HttpPatch("{id:int}/status")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

@@ -39,6 +39,15 @@ public class ChangeStatusRequestValidator : AbstractValidator<ChangeStatusReques
     }
 }
 
+public class AddTicketPartRequestValidator : AbstractValidator<AddTicketPartRequest>
+{
+    public AddTicketPartRequestValidator()
+    {
+        RuleFor(r => r.SparePartId).GreaterThan(0);
+        RuleFor(r => r.Quantity).InclusiveBetween(1, 1000);
+    }
+}
+
 public class TicketListQueryValidator : PagedQueryValidator<TicketListQuery>
 {
     public TicketListQueryValidator() : base(TicketService.SortKeys)
