@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceCentre.Application.Abstractions;
+using ServiceCentre.Application.Common;
 using ServiceCentre.Domain.Customers;
 using ServiceCentre.Domain.Inventory;
+using ServiceCentre.Domain.Tickets;
 using ServiceCentre.Domain.Users;
 
 namespace ServiceCentre.Infrastructure.Persistence;
@@ -41,23 +43,90 @@ public static class DbInitializer
                 "dotnet user-secrets set \"Seed:AdminPassword\" \"<your password>\" --project src/ServiceCentre.Api");
         }
 
-        db.Users.Add(new User { Username = "admin", PasswordHash = hasher.Hash(adminPassword), FullName = "Administrator", Role = UserRole.Admin });
-
-        if (config.GetValue<bool>("Seed:DemoData"))
+        var seedDemo = config.GetValue<bool>("Seed:DemoData");
+        var demoPassword = config["Seed:DemoPassword"];
+        if (seedDemo && string.IsNullOrWhiteSpace(demoPassword))
         {
-            var demoPassword = config["Seed:DemoPassword"];
-            if (string.IsNullOrWhiteSpace(demoPassword))
-            {
-                throw new InvalidOperationException("Seed:DemoData is true but Seed:DemoPassword is not configured.");
-            }
-
-            AddDemoData(db, hasher.Hash(demoPassword), clock.UtcNow);
+            throw new InvalidOperationException("Seed:DemoData is true but Seed:DemoPassword is not configured.");
         }
 
+        // All-or-nothing: a half-seeded database would be skipped forever by the "any user?" check.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        db.Users.Add(new User { Username = "admin", PasswordHash = hasher.Hash(adminPassword), FullName = "Administrator", Role = UserRole.Admin });
+        if (seedDemo)
+        {
+            AddDemoData(db, hasher.Hash(demoPassword!), clock.UtcNow);
+        }
         await db.SaveChangesAsync(ct);
+
+        // Tickets need the ids of the users, devices and parts saved above.
+        if (seedDemo)
+        {
+            await AddDemoTicketsAsync(db, clock.UtcNow, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
     }
 
-    // Fictional demo data only. Demo tickets are added once the ticket rules exist (Task 9/11).
+    // One ticket in each status, built through the same domain methods the API uses,
+    // so the demo data always obeys the business rules.
+    private static async Task AddDemoTicketsAsync(AppDbContext db, DateTime now, CancellationToken ct)
+    {
+        var cashier = await db.Users.SingleAsync(u => u.Username == "kasir1", ct);
+        var budi = await db.Users.SingleAsync(u => u.Username == "teknisi1", ct);
+        var dewi = await db.Users.SingleAsync(u => u.Username == "teknisi2", ct);
+        var devices = await db.Devices.OrderBy(d => d.Id).ToListAsync(ct);
+        var parts = await db.SpareParts.ToDictionaryAsync(p => p.Sku, ct);
+
+        var perDay = new Dictionary<string, int>();
+        string CodeFor(DateTime createdUtc)
+        {
+            var day = WibTime.ToWib(createdUtc).ToString("yyyyMMdd");
+            perDay[day] = perDay.GetValueOrDefault(day) + 1;
+            return $"SC-{day}-{perDay[day]:D4}";
+        }
+
+        var t = now.AddHours(-3);
+
+        // 1. Just received, nobody assigned yet.
+        var received = ServiceTicket.Create(CodeFor(t), devices[0].Id, "Laptop tidak bisa menyala setelah terkena air", null, cashier.Id, t);
+
+        // 2. Being repaired, a part already taken from stock.
+        t = t.AddMinutes(20);
+        var inProgress = ServiceTicket.Create(CodeFor(t), devices[1].Id, "Layar retak, touchscreen tidak responsif", budi.Id, cashier.Id, t);
+        inProgress.ChangeStatus(TicketStatus.InProgress, budi.Id, t.AddMinutes(15));
+        inProgress.UpdateDiagnosis("LCD dan touchscreen perlu diganti", 150_000m);
+        inProgress.AddPart(parts["LCD-HP-A54"], 1);
+
+        // 3. Repaired, waiting for the customer to pay and collect.
+        t = t.AddMinutes(20);
+        var completed = ServiceTicket.Create(CodeFor(t), devices[2].Id, "Laptop lambat dan sering hang", dewi.Id, cashier.Id, t);
+        completed.ChangeStatus(TicketStatus.InProgress, dewi.Id, t.AddMinutes(10));
+        completed.UpdateDiagnosis("Ganti SSD, bersihkan kipas dan ganti thermal paste", 100_000m);
+        completed.AddPart(parts["SSD-512-NVME"], 1);
+        completed.AddPart(parts["PASTE-MX4"], 1);
+        completed.ChangeStatus(TicketStatus.Completed, dewi.Id, t.AddMinutes(70));
+
+        // 4. Paid and handed back.
+        t = t.AddMinutes(20);
+        var pickedUp = ServiceTicket.Create(CodeFor(t), devices[3].Id, "Kipas berisik dan laptop cepat panas", budi.Id, cashier.Id, t);
+        pickedUp.ChangeStatus(TicketStatus.InProgress, budi.Id, t.AddMinutes(5));
+        pickedUp.UpdateDiagnosis("Bersihkan kipas dan ganti thermal paste", 75_000m);
+        pickedUp.AddPart(parts["PASTE-MX4"], 1);
+        pickedUp.ChangeStatus(TicketStatus.Completed, budi.Id, t.AddMinutes(40));
+        pickedUp.RecordPayment(pickedUp.TotalAmount, PaymentMethod.Qris, cashier.Id, t.AddMinutes(60));
+
+        // 5. Cancelled before any work started.
+        t = t.AddMinutes(20);
+        var cancelled = ServiceTicket.Create(CodeFor(t), devices[4].Id, "Baterai cepat habis", null, cashier.Id, t);
+        cancelled.ChangeStatus(TicketStatus.Cancelled, cashier.Id, t.AddMinutes(10), "Pelanggan memilih membeli baterai sendiri");
+
+        db.ServiceTickets.AddRange(received, inProgress, completed, pickedUp, cancelled);
+    }
+
+    // Fictional demo data only.
     private static void AddDemoData(AppDbContext db, string demoPasswordHash, DateTime now)
     {
         db.Users.AddRange(

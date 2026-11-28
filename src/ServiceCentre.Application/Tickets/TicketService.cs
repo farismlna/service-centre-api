@@ -1,0 +1,215 @@
+using System.Linq.Expressions;
+using FluentValidation;
+using FluentValidation.Results;
+using Microsoft.EntityFrameworkCore;
+using ServiceCentre.Application.Abstractions;
+using ServiceCentre.Application.Common;
+using ServiceCentre.Application.Common.Paging;
+using ServiceCentre.Domain.Tickets;
+using ServiceCentre.Domain.Users;
+
+namespace ServiceCentre.Application.Tickets;
+
+// Orchestrates ticket use cases: loads data, checks WHO may do something (roles, ownership),
+// then lets the ServiceTicket entity decide WHETHER it is allowed (status rules), and saves.
+// Each operation is one SaveChangesAsync call, so it commits as one database transaction.
+public class TicketService(IAppDbContext db, IClock clock, ICurrentUser currentUser, TicketCodeGenerator codes)
+{
+    private static readonly Dictionary<string, Expression<Func<ServiceTicket, object>>> Sorts = new()
+    {
+        ["createdAt"] = t => t.CreatedAt,
+        ["code"] = t => t.Code,
+        ["status"] = t => t.Status,
+    };
+
+    public static IEnumerable<string> SortKeys => Sorts.Keys;
+
+    public async Task<PagedResult<TicketSummaryDto>> ListAsync(TicketListQuery query, CancellationToken ct)
+    {
+        var tickets = db.ServiceTickets.AsNoTracking();
+
+        var onlyMine = query.AssignedToMe ?? currentUser.Role == UserRole.Technician;
+        if (onlyMine)
+        {
+            var me = currentUser.UserId;
+            tickets = tickets.Where(t => t.TechnicianId == me);
+        }
+        if (query.Status is { } status)
+        {
+            tickets = tickets.Where(t => t.Status == status);
+        }
+        if (query.TechnicianId is { } technicianId)
+        {
+            tickets = tickets.Where(t => t.TechnicianId == technicianId);
+        }
+        if (query.From is { } from)
+        {
+            var fromUtc = WibTime.StartOfWibDayUtc(from);
+            tickets = tickets.Where(t => t.CreatedAt >= fromUtc);
+        }
+        if (query.To is { } to)
+        {
+            var toUtc = WibTime.StartOfWibDayUtc(to.AddDays(1)); // inclusive end date
+            tickets = tickets.Where(t => t.CreatedAt < toUtc);
+        }
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            tickets = tickets.Where(t => t.Code.Contains(query.Search) || t.Device!.Customer!.Name.Contains(query.Search));
+        }
+
+        return await tickets
+            .ApplySort(query.SortBy, query.SortDir, Sorts, "createdAt")
+            .Select(t => new TicketSummaryDto(
+                t.Id,
+                t.Code,
+                t.Status.ToString(),
+                t.Device!.Customer!.Name,
+                t.Device.Brand + " " + t.Device.Model,
+                t.Technician != null ? t.Technician.FullName : null,
+                t.LabourCost + t.Parts.Sum(p => p.Quantity * p.UnitPrice),
+                t.CreatedAt))
+            .ToPagedResultAsync(query, ct);
+    }
+
+    public async Task<TicketDetailDto> GetAsync(int id, CancellationToken ct)
+    {
+        var ticket = await db.ServiceTickets.AsNoTracking()
+            .Include(t => t.Device!).ThenInclude(d => d.Customer)
+            .Include(t => t.Technician)
+            .Include(t => t.Parts).ThenInclude(p => p.SparePart)
+            .Include(t => t.Payment!).ThenInclude(p => p.ReceivedBy)
+            .SingleOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw new NotFoundException("Ticket", id);
+        return ToDetail(ticket);
+    }
+
+    public async Task<IReadOnlyList<TicketHistoryDto>> GetHistoryAsync(int id, CancellationToken ct)
+    {
+        if (!await db.ServiceTickets.AnyAsync(t => t.Id == id, ct))
+        {
+            throw new NotFoundException("Ticket", id);
+        }
+
+        var entries = await db.TicketStatusHistories.AsNoTracking()
+            .Include(h => h.ChangedBy)
+            .Where(h => h.TicketId == id)
+            .OrderBy(h => h.ChangedAt).ThenBy(h => h.Id)
+            .ToListAsync(ct);
+
+        return entries
+            .Select(h => new TicketHistoryDto(h.FromStatus?.ToString(), h.ToStatus.ToString(), h.ChangedBy!.FullName, h.ChangedAt, h.Note))
+            .ToList();
+    }
+
+    public async Task<TicketDetailDto> CreateAsync(CreateTicketRequest request, CancellationToken ct)
+    {
+        if (!await db.Devices.AnyAsync(d => d.Id == request.DeviceId, ct))
+        {
+            throw new NotFoundException("Device", request.DeviceId);
+        }
+        await EnsureActiveTechnicianAsync(request.TechnicianId, ct);
+
+        var code = await codes.NextAsync(ct);
+        var ticket = ServiceTicket.Create(code, request.DeviceId, request.Complaint, request.TechnicianId, currentUser.UserId, clock.UtcNow);
+        db.ServiceTickets.Add(ticket);
+        await db.SaveChangesAsync(ct);
+
+        return await GetAsync(ticket.Id, ct);
+    }
+
+    public async Task<TicketDetailDto> AssignTechnicianAsync(int id, AssignTechnicianRequest request, CancellationToken ct)
+    {
+        var ticket = await LoadForUpdateAsync(id, ct);
+        await EnsureActiveTechnicianAsync(request.TechnicianId, ct);
+
+        ticket.AssignTechnician(request.TechnicianId);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<TicketDetailDto> UpdateDiagnosisAsync(int id, UpdateDiagnosisRequest request, CancellationToken ct)
+    {
+        var ticket = await LoadForUpdateAsync(id, ct);
+        EnsureCanWorkOn(ticket);
+
+        ticket.UpdateDiagnosis(request.Diagnosis, request.LabourCost);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<TicketDetailDto> ChangeStatusAsync(int id, ChangeStatusRequest request, CancellationToken ct)
+    {
+        var ticket = await LoadForUpdateAsync(id, ct);
+
+        // WHO may ask for this change is checked here (403); WHETHER the ticket allows it is
+        // the entity's job (409). Checking roles first keeps a wrong role from learning ticket state.
+        if (request.Status == TicketStatus.Cancelled)
+        {
+            if (currentUser.Role is not (UserRole.Admin or UserRole.Cashier))
+            {
+                throw new ForbiddenException("Only the front desk (Admin or Cashier) can cancel a ticket.");
+            }
+        }
+        else
+        {
+            EnsureCanWorkOn(ticket);
+        }
+
+        ticket.ChangeStatus(request.Status, currentUser.UserId, clock.UtcNow, request.Note);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(id, ct);
+    }
+
+    // Tracked load with the spare parts, because cancelling or removing a part restocks them.
+    private async Task<ServiceTicket> LoadForUpdateAsync(int id, CancellationToken ct) =>
+        await db.ServiceTickets
+            .Include(t => t.Parts).ThenInclude(p => p.SparePart)
+            .SingleOrDefaultAsync(t => t.Id == id, ct)
+        ?? throw new NotFoundException("Ticket", id);
+
+    // Repair work (status, diagnosis, parts) belongs to the assigned technician; Admin can step in.
+    private void EnsureCanWorkOn(ServiceTicket ticket)
+    {
+        var allowed = currentUser.Role == UserRole.Admin
+            || (currentUser.Role == UserRole.Technician && ticket.TechnicianId == currentUser.UserId);
+        if (!allowed)
+        {
+            throw new ForbiddenException("Only the assigned technician or an admin can work on this ticket.");
+        }
+    }
+
+    private async Task EnsureActiveTechnicianAsync(int? technicianId, CancellationToken ct)
+    {
+        if (technicianId is null)
+        {
+            return;
+        }
+
+        var isTechnician = await db.Users.AnyAsync(u => u.Id == technicianId && u.Role == UserRole.Technician && u.IsActive, ct);
+        if (!isTechnician)
+        {
+            // Same 400 shape as the request validators, pointing at the offending field.
+            throw new ValidationException([new ValidationFailure(nameof(CreateTicketRequest.TechnicianId), "TechnicianId must be an active technician.")]);
+        }
+    }
+
+    private static TicketDetailDto ToDetail(ServiceTicket t) => new(
+        t.Id,
+        t.Code,
+        t.Status.ToString(),
+        t.Device!.Customer!.Name,
+        $"{t.Device.Brand} {t.Device.Model}",
+        t.TechnicianId,
+        t.Technician?.FullName,
+        t.TotalAmount,
+        t.CreatedAt,
+        t.Complaint,
+        t.Diagnosis,
+        t.LabourCost,
+        t.Parts.OrderBy(p => p.Id)
+            .Select(p => new TicketPartDto(p.Id, p.SparePartId, p.SparePart!.Sku, p.SparePart.Name, p.Quantity, p.UnitPrice, p.Quantity * p.UnitPrice))
+            .ToList(),
+        t.Payment is null ? null : new PaymentDto(t.Payment.Amount, t.Payment.Method.ToString(), t.Payment.PaidAt, t.Payment.ReceivedBy!.FullName),
+        t.CompletedAt,
+        t.PickedUpAt);
+}
