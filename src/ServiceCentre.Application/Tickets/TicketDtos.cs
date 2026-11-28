@@ -30,6 +30,8 @@ public record ChangeStatusRequest(TicketStatus Status, string? Note);
 
 public record AddTicketPartRequest(int SparePartId, int Quantity);
 
+public record RecordPaymentRequest(decimal Amount, PaymentMethod Method);
+
 public record TicketListQuery : PagedQuery
 {
     // Newest tickets first unless the client asks otherwise.

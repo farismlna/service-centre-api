@@ -72,6 +72,16 @@ public class TicketsController(TicketService tickets) : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("{id:int}/payment")]
+    [Authorize(Roles = FrontDesk)]
+    [ProducesResponseType<PaymentDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PaymentDto>> RecordPayment(int id, RecordPaymentRequest request, CancellationToken ct)
+    {
+        var payment = await tickets.RecordPaymentAsync(id, request, ct);
+        return CreatedAtAction(nameof(Get), new { id }, payment);
+    }
+
     [HttpPatch("{id:int}/status")]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

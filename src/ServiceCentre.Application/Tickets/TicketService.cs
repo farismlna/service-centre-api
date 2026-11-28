@@ -188,6 +188,18 @@ public class TicketService(IAppDbContext db, IClock clock, ICurrentUser currentU
         await db.SaveChangesAsync(ct);
     }
 
+    // Front desk only (enforced by the controller). The ticket checks it is Completed and that
+    // the amount equals the bill, then moves itself to PickedUp — the only way to get there.
+    public async Task<PaymentDto> RecordPaymentAsync(int id, RecordPaymentRequest request, CancellationToken ct)
+    {
+        var ticket = await LoadForUpdateAsync(id, ct); // parts are loaded, so TotalAmount is complete
+
+        ticket.RecordPayment(request.Amount, request.Method, currentUser.UserId, clock.UtcNow);
+        await db.SaveChangesAsync(ct);
+
+        return (await GetAsync(id, ct)).Payment!;
+    }
+
     // Tracked load with the spare parts, because cancelling or removing a part restocks them.
     private async Task<ServiceTicket> LoadForUpdateAsync(int id, CancellationToken ct) =>
         await db.ServiceTickets

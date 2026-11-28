@@ -48,6 +48,17 @@ public class AddTicketPartRequestValidator : AbstractValidator<AddTicketPartRequ
     }
 }
 
+public class RecordPaymentRequestValidator : AbstractValidator<RecordPaymentRequest>
+{
+    public RecordPaymentRequestValidator()
+    {
+        // Whether the amount matches the bill is a business rule checked by the ticket (409);
+        // here we only reject amounts that can never be valid (400).
+        RuleFor(r => r.Amount).GreaterThanOrEqualTo(0).PrecisionScale(18, 2, ignoreTrailingZeros: true);
+        RuleFor(r => r.Method).IsInEnum();
+    }
+}
+
 public class TicketListQueryValidator : PagedQueryValidator<TicketListQuery>
 {
     public TicketListQueryValidator() : base(TicketService.SortKeys)
