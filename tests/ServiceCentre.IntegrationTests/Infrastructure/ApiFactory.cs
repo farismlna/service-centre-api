@@ -18,9 +18,7 @@ namespace ServiceCentre.IntegrationTests.Infrastructure;
 // the "api" collection. Tests never reset the database; each creates its own uniquely named data.
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly MsSqlContainer _sql = new MsSqlBuilder()
-        .WithImage("mcr.microsoft.com/mssql/server:2022-latest")
-        .Build();
+    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
 
     public FakeClock Clock { get; } = new();
     public string AdminPassword { get; } = RandomSecret();
