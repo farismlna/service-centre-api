@@ -1,3 +1,5 @@
+# Full stack for local demos: `docker compose up --build`, then open http://localhost:8080/swagger.
+# All secrets come from .env (copy .env.example; .env is git-ignored).
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -5,7 +7,7 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (see .env.example)}
     ports:
-      - "1433:1433"
+      - "1433:1433" # optional: lets SSMS / Azure Data Studio connect from the host
     volumes:
       - sqldata:/var/opt/mssql
     healthcheck:
@@ -14,6 +16,23 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy # wait until SQL Server accepts logins, not just until it starts
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development # enables Swagger UI for the demo
+      # Inside the compose network the database host is the service name "db".
+      ConnectionStrings__Default: "Server=db,1433;Database=ServiceCentre;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env (see .env.example)}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env (see .env.example)}
+      Seed__DemoPassword: ${SEED_DEMO_PASSWORD:?Set SEED_DEMO_PASSWORD in .env (see .env.example)}
+      Seed__DemoData: "true"
+      Database__MigrateOnStartup: "true"
 
 volumes:
   sqldata:
