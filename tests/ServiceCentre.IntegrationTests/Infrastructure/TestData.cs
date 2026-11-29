@@ -36,10 +36,10 @@ public static class TestData
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    public static async Task<int> CreateSparePartAsync(HttpClient admin, int stock, decimal price = 100_000m)
+    public static async Task<int> CreateSparePartAsync(HttpClient admin, int stock, decimal price = 100_000m, int minStock = 0)
     {
         var sku = $"T-{Guid.NewGuid():N}"[..14].ToUpperInvariant();
-        var response = await admin.PostAsJsonAsync("/api/spare-parts", new { sku, name = "Part uji", stock, minStock = 0, price });
+        var response = await admin.PostAsJsonAsync("/api/spare-parts", new { sku, name = "Part uji", stock, minStock, price });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }

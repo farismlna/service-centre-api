@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceCentre.Application.Auth;
 using ServiceCentre.Application.Customers;
+using ServiceCentre.Application.Reports;
 using ServiceCentre.Application.SpareParts;
 using ServiceCentre.Application.Tickets;
 using ServiceCentre.Application.Users;
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<SparePartService>();
         services.AddScoped<TicketCodeGenerator>();
         services.AddScoped<TicketService>();
+        services.AddScoped<ReportService>();
 
         return services;
     }
