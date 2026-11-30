@@ -20,7 +20,7 @@ Clean Architecture. All demo data is fictional.
 - **Consistent API behaviour:** paging, filtering and whitelisted sorting on every list;
   FluentValidation; RFC 9457 ProblemDetails errors with stable error codes.
 - **Reports on Jakarta time (WIB)** computed in SQL from UTC data.
-- **147 automated tests:** 59 unit tests for the domain rules (no database) and 88 integration tests
+- **149 automated tests:** 59 unit tests for the domain rules (no database) and 90 integration tests
   over HTTP against a real SQL Server started by Testcontainers. GitHub Actions runs them on every push.
 - **Docker Compose** runs the API and SQL Server with one command.
 

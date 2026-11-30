@@ -26,7 +26,8 @@ await DbInitializer.InitializeAsync(app.Services, app.Lifetime.ApplicationStoppi
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-if (app.Environment.IsDevelopment())
+// Always on in Development; a public demo can switch it on with Swagger:Enabled=true.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
