@@ -7,6 +7,22 @@ through service tickets and use spare parts from stock, the cashier records paym
 reads monthly reports. Built with **ASP.NET Core 10, EF Core and SQL Server** in a lightweight
 Clean Architecture. All demo data is fictional.
 
+## Live demo
+
+**Swagger UI:** <http://frismlna.runasp.net/swagger>
+
+Call `POST /api/auth/login` with one of the accounts below, press **Authorize** and paste the
+`accessToken`.
+
+| Username | Role | Password |
+|---|---|---|
+| `kasir1` | Cashier | `DemoService2026!` |
+| `teknisi1`, `teknisi2` | Technician | `DemoService2026!` |
+
+It runs on a free hosting plan, so the first request after a quiet period can take a few seconds.
+The database is shared by every visitor, so data may change. Admin-only endpoints (users, reports)
+are not open to the public; run the project locally to try them.
+
 ## Highlights
 
 - **Ticket state machine in the domain:** Received → InProgress → Completed → PickedUp (or
