@@ -1,12 +1,8 @@
 # Keep the build context small and free of local secrets and build output.
+# Hidden files and folders: .git, .env, IDE settings and other local tool folders.
+.*
 **/bin/
 **/obj/
-.git/
-.vs/
-.vscode/
-.idea/
-.superpowers/
 docs/
 tests/
-.env
 *.user
