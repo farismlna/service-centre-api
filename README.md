@@ -9,7 +9,7 @@ Clean Architecture. All demo data is fictional.
 
 ## Live demo
 
-**Swagger UI:** <http://frismlna.runasp.net/swagger>
+**Swagger UI:** <https://frismlna.runasp.net/swagger>
 
 Call `POST /api/auth/login` with one of the accounts below, press **Authorize** and paste the
 `accessToken`.
