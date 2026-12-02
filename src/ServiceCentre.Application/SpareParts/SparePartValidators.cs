@@ -33,6 +33,15 @@ public class AdjustStockRequestValidator : AbstractValidator<AdjustStockRequest>
     public AdjustStockRequestValidator()
     {
         RuleFor(r => r.Delta).NotEqual(0).InclusiveBetween(-100_000, 100_000);
+        RuleFor(r => r.Note).MaximumLength(500);
+    }
+}
+
+public class StockMovementListQueryValidator : PagedQueryValidator<StockMovementListQuery>
+{
+    public StockMovementListQueryValidator() : base(SparePartService.MovementSortKeys)
+    {
+        RuleFor(q => q.Type).IsInEnum();
     }
 }
 

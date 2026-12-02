@@ -40,6 +40,12 @@ public class SparePartsController(SparePartService parts) : ControllerBase
     public Task<SparePartDto> AdjustStock(int id, AdjustStockRequest request, CancellationToken ct) =>
         parts.AdjustStockAsync(id, request, ct);
 
+    // Every change to the stock, newest first. Readable by everyone who can see the stock itself.
+    [HttpGet("{id:int}/movements")]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<PagedResult<StockMovementDto>> Movements(int id, [FromQuery] StockMovementListQuery query, CancellationToken ct) =>
+        parts.ListMovementsAsync(id, query, ct);
+
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -19,6 +19,8 @@ public class SparePartService(IAppDbContext db, IClock clock, ICurrentUser curre
 
     public static IEnumerable<string> SortKeys => Sorts.Keys;
 
+    public static IEnumerable<string> MovementSortKeys => ["occurredAt"];
+
     public async Task<PagedResult<SparePartDto>> ListAsync(SparePartListQuery query, CancellationToken ct)
     {
         var parts = db.SpareParts.AsNoTracking();
@@ -64,16 +66,49 @@ public class SparePartService(IAppDbContext db, IClock clock, ICurrentUser curre
         var part = await FindAsync(id, ct);
         if (request.Delta > 0)
         {
-            part.Receive(request.Delta, currentUser.UserId, clock.UtcNow);
+            part.Receive(request.Delta, currentUser.UserId, clock.UtcNow, request.Note);
         }
         else
         {
             // below zero -> DomainException stock.insufficient -> 409
-            part.WriteOff(-request.Delta, currentUser.UserId, clock.UtcNow);
+            part.WriteOff(-request.Delta, currentUser.UserId, clock.UtcNow, request.Note);
         }
 
         await db.SaveChangesAsync(ct); // UPDATE the stock + INSERT the movement, one transaction
         return ToDto(part);
+    }
+
+    public async Task<PagedResult<StockMovementDto>> ListMovementsAsync(int id, StockMovementListQuery query, CancellationToken ct)
+    {
+        if (!await db.SpareParts.AnyAsync(p => p.Id == id, ct))
+        {
+            throw new NotFoundException("Spare part", id);
+        }
+
+        var movements = db.StockMovements.AsNoTracking().Where(m => m.SparePartId == id);
+        if (query.Type is { } type)
+        {
+            movements = movements.Where(m => m.Type == type);
+        }
+
+        // Id breaks ties between movements with the same timestamp, so paging stays stable.
+        var ascending = string.Equals(query.SortDir, "asc", StringComparison.OrdinalIgnoreCase);
+        movements = ascending
+            ? movements.OrderBy(m => m.OccurredAt).ThenBy(m => m.Id)
+            : movements.OrderByDescending(m => m.OccurredAt).ThenByDescending(m => m.Id);
+
+        return await movements
+            .Select(m => new StockMovementDto(
+                m.Id,
+                m.Type.ToString(),
+                m.Quantity,
+                m.StockAfter,
+                m.TicketId,
+                m.Ticket != null ? m.Ticket.Code : null,
+                m.User != null ? m.User.FullName : null,
+                m.Note,
+                m.OccurredAt))
+            .ToPagedResultAsync(query, ct);
     }
 
     public async Task DeleteAsync(int id, CancellationToken ct)
