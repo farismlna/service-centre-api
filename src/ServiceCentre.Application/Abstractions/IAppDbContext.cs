@@ -16,6 +16,7 @@ public interface IAppDbContext
     DbSet<ServiceTicket> ServiceTickets { get; }
     DbSet<TicketStatusHistory> TicketStatusHistories { get; }
     DbSet<SparePart> SpareParts { get; }
+    DbSet<StockMovement> StockMovements { get; }
     DbSet<TicketPart> TicketParts { get; }
     DbSet<Payment> Payments { get; }
 

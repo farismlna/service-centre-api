@@ -88,7 +88,7 @@ public class ServiceTicket
             // Parts taken for this ticket go back on the shelf.
             foreach (var line in _parts)
             {
-                RequireLoaded(line).Restock(line.Quantity);
+                RequireLoaded(line).ReturnFromTicket(line.Quantity, this, StockMovementType.TicketCancelled, userId, nowUtc);
             }
         }
 
@@ -121,24 +121,24 @@ public class ServiceTicket
         LabourCost = labourCost;
     }
 
-    public TicketPart AddPart(SparePart part, int quantity)
+    public TicketPart AddPart(SparePart part, int quantity, int userId, DateTime nowUtc)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         EnsureInProgress();
 
-        part.Deduct(quantity); // throws stock.insufficient before anything is added
+        part.TakeForTicket(quantity, this, userId, nowUtc); // throws stock.insufficient before anything is added
         var line = new TicketPart(part, quantity);
         _parts.Add(line);
         return line;
     }
 
-    public void RemovePart(int ticketPartId)
+    public void RemovePart(int ticketPartId, int userId, DateTime nowUtc)
     {
         EnsureInProgress();
 
         var line = _parts.FirstOrDefault(p => p.Id == ticketPartId)
             ?? throw new DomainException("ticket.part_not_found", $"Ticket part {ticketPartId} is not on this ticket.");
-        RequireLoaded(line).Restock(line.Quantity);
+        RequireLoaded(line).ReturnFromTicket(line.Quantity, this, StockMovementType.ReturnedFromTicket, userId, nowUtc);
         _parts.Remove(line);
     }
 

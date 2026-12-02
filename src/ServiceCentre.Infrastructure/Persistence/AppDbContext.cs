@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ServiceTicket> ServiceTickets => Set<ServiceTicket>();
     public DbSet<TicketStatusHistory> TicketStatusHistories => Set<TicketStatusHistory>();
     public DbSet<SparePart> SpareParts => Set<SparePart>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<TicketPart> TicketParts => Set<TicketPart>();
     public DbSet<Payment> Payments => Set<Payment>();
 
@@ -32,5 +33,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         configurationBuilder.Properties<DeviceType>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<TicketStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<PaymentMethod>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<StockMovementType>().HaveConversion<string>().HaveMaxLength(30);
     }
 }

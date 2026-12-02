@@ -39,7 +39,7 @@ internal static class TicketBuilder
         _ => throw new ArgumentOutOfRangeException(nameof(status)),
     };
 
-    public static SparePart Part(int stock = 5, decimal price = 75_000m) => new("SSD-512", "SSD NVMe 512GB", stock, minStock: 1, price);
+    public static SparePart Part(int stock = 5, decimal price = 75_000m) => new("SSD-512", "SSD NVMe 512GB", stock, minStock: 1, price, userId: null, Now);
 
     private static ServiceTicket Cancelled()
     {

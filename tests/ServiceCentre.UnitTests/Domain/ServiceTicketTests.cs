@@ -1,4 +1,5 @@
 using ServiceCentre.Domain.Common;
+using ServiceCentre.Domain.Inventory;
 using ServiceCentre.Domain.Tickets;
 using Shouldly;
 using static ServiceCentre.UnitTests.Domain.TicketBuilder;
@@ -101,13 +102,19 @@ public class ServiceTicketTests
     {
         var ticket = InProgress();
         var part = Part(stock: 5);
-        ticket.AddPart(part, 2);
+        ticket.AddPart(part, 2, TechnicianId, Now.AddHours(1));
         part.Stock.ShouldBe(3);
 
         ticket.ChangeStatus(TicketStatus.Cancelled, CashierId, Now.AddHours(2));
 
         ticket.Status.ShouldBe(TicketStatus.Cancelled);
         part.Stock.ShouldBe(5);
+        var movement = part.Movements.Last();
+        movement.Type.ShouldBe(StockMovementType.TicketCancelled);
+        movement.Quantity.ShouldBe(2);
+        movement.StockAfter.ShouldBe(5);
+        movement.Ticket.ShouldBeSameAs(ticket);
+        movement.UserId.ShouldBe(CashierId);
     }
 
     // ---- Spare parts ----
@@ -121,10 +128,28 @@ public class ServiceTicketTests
         var ticket = InState(status);
         var part = Part(stock: 5);
 
-        var ex = Should.Throw<DomainException>(() => ticket.AddPart(part, 1));
+        var ex = Should.Throw<DomainException>(() => ticket.AddPart(part, 1, TechnicianId, Now.AddHours(1)));
 
         ex.Code.ShouldBe("ticket.not_editable");
         part.Stock.ShouldBe(5);
+        part.Movements.Count.ShouldBe(1); // only the opening stock
+    }
+
+    [Fact]
+    public void AddPart_records_usage_against_the_ticket()
+    {
+        var ticket = InProgress();
+        var part = Part(stock: 5);
+
+        ticket.AddPart(part, 2, TechnicianId, Now.AddHours(1));
+
+        var movement = part.Movements.Last();
+        movement.Type.ShouldBe(StockMovementType.UsedOnTicket);
+        movement.Quantity.ShouldBe(-2);
+        movement.StockAfter.ShouldBe(3);
+        movement.Ticket.ShouldBeSameAs(ticket);
+        movement.UserId.ShouldBe(TechnicianId);
+        movement.OccurredAt.ShouldBe(Now.AddHours(1));
     }
 
     [Fact]
@@ -133,7 +158,7 @@ public class ServiceTicketTests
         var ticket = InProgress();
         var part = Part(stock: 1);
 
-        var ex = Should.Throw<DomainException>(() => ticket.AddPart(part, 2));
+        var ex = Should.Throw<DomainException>(() => ticket.AddPart(part, 2, TechnicianId, Now.AddHours(1)));
 
         ex.Code.ShouldBe("stock.insufficient");
         part.Stock.ShouldBe(1);
@@ -142,7 +167,7 @@ public class ServiceTicketTests
 
     [Fact]
     public void AddPart_with_zero_quantity_throws() =>
-        Should.Throw<ArgumentOutOfRangeException>(() => InProgress().AddPart(Part(), 0));
+        Should.Throw<ArgumentOutOfRangeException>(() => InProgress().AddPart(Part(), 0, TechnicianId, Now.AddHours(1)));
 
     [Fact]
     public void AddPart_copies_unit_price_snapshot()
@@ -150,7 +175,7 @@ public class ServiceTicketTests
         var ticket = InProgress();
         var part = Part(price: 75_000m);
 
-        var line = ticket.AddPart(part, 1);
+        var line = ticket.AddPart(part, 1, TechnicianId, Now.AddHours(1));
         part.Price = 90_000m; // price rises next month
 
         line.UnitPrice.ShouldBe(75_000m);
@@ -162,28 +187,33 @@ public class ServiceTicketTests
     {
         var ticket = InProgress();
         var part = Part(stock: 5);
-        var line = ticket.AddPart(part, 2);
+        var line = ticket.AddPart(part, 2, TechnicianId, Now.AddHours(1));
 
-        ticket.RemovePart(line.Id);
+        ticket.RemovePart(line.Id, TechnicianId, Now.AddHours(2));
 
         part.Stock.ShouldBe(5);
         ticket.Parts.ShouldBeEmpty();
+        var movement = part.Movements.Last();
+        movement.Type.ShouldBe(StockMovementType.ReturnedFromTicket);
+        movement.Quantity.ShouldBe(2);
+        movement.StockAfter.ShouldBe(5);
+        movement.Ticket.ShouldBeSameAs(ticket);
     }
 
     [Fact]
     public void RemovePart_unknown_id_throws_part_not_found()
     {
         var ticket = InProgress();
-        ticket.AddPart(Part(), 1);
+        ticket.AddPart(Part(), 1, TechnicianId, Now.AddHours(1));
 
-        Should.Throw<DomainException>(() => ticket.RemovePart(999)).Code.ShouldBe("ticket.part_not_found");
+        Should.Throw<DomainException>(() => ticket.RemovePart(999, TechnicianId, Now.AddHours(2))).Code.ShouldBe("ticket.part_not_found");
     }
 
     [Fact]
     public void TotalAmount_sums_labour_and_parts()
     {
         var ticket = InProgress();
-        ticket.AddPart(Part(price: 75_000m), 2);
+        ticket.AddPart(Part(price: 75_000m), 2, TechnicianId, Now.AddHours(1));
         ticket.UpdateDiagnosis("Ganti SSD", labourCost: 150_000m);
 
         ticket.TotalAmount.ShouldBe(300_000m);

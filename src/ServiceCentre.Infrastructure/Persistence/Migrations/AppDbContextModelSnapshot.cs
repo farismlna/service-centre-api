@@ -140,6 +140,52 @@ namespace ServiceCentre.Infrastructure.Persistence.Migrations
                     b.ToTable("SpareParts");
                 });
 
+            modelBuilder.Entity("ServiceCentre.Domain.Inventory.StockMovement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SparePartId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StockAfter")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TicketId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TicketId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("SparePartId", "OccurredAt");
+
+                    b.ToTable("StockMovements");
+                });
+
             modelBuilder.Entity("ServiceCentre.Domain.Tickets.Payment", b =>
                 {
                     b.Property<int>("Id")
@@ -359,6 +405,29 @@ namespace ServiceCentre.Infrastructure.Persistence.Migrations
                     b.Navigation("Customer");
                 });
 
+            modelBuilder.Entity("ServiceCentre.Domain.Inventory.StockMovement", b =>
+                {
+                    b.HasOne("ServiceCentre.Domain.Inventory.SparePart", null)
+                        .WithMany("Movements")
+                        .HasForeignKey("SparePartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ServiceCentre.Domain.Tickets.ServiceTicket", "Ticket")
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ServiceCentre.Domain.Users.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Ticket");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ServiceCentre.Domain.Tickets.Payment", b =>
                 {
                     b.HasOne("ServiceCentre.Domain.Users.User", "ReceivedBy")
@@ -431,6 +500,11 @@ namespace ServiceCentre.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ServiceCentre.Domain.Customers.Customer", b =>
                 {
                     b.Navigation("Devices");
+                });
+
+            modelBuilder.Entity("ServiceCentre.Domain.Inventory.SparePart", b =>
+                {
+                    b.Navigation("Movements");
                 });
 
             modelBuilder.Entity("ServiceCentre.Domain.Tickets.ServiceTicket", b =>

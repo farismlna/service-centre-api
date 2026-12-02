@@ -98,15 +98,15 @@ public static class DbInitializer
         var inProgress = ServiceTicket.Create(CodeFor(t), devices[1].Id, "Layar retak, touchscreen tidak responsif", budi.Id, cashier.Id, t);
         inProgress.ChangeStatus(TicketStatus.InProgress, budi.Id, t.AddMinutes(15));
         inProgress.UpdateDiagnosis("LCD dan touchscreen perlu diganti", 150_000m);
-        inProgress.AddPart(parts["LCD-HP-A54"], 1);
+        inProgress.AddPart(parts["LCD-HP-A54"], 1, budi.Id, t.AddMinutes(30));
 
         // 3. Repaired, waiting for the customer to pay and collect.
         t = t.AddMinutes(20);
         var completed = ServiceTicket.Create(CodeFor(t), devices[2].Id, "Laptop lambat dan sering hang", dewi.Id, cashier.Id, t);
         completed.ChangeStatus(TicketStatus.InProgress, dewi.Id, t.AddMinutes(10));
         completed.UpdateDiagnosis("Ganti SSD, bersihkan kipas dan ganti thermal paste", 100_000m);
-        completed.AddPart(parts["SSD-512-NVME"], 1);
-        completed.AddPart(parts["PASTE-MX4"], 1);
+        completed.AddPart(parts["SSD-512-NVME"], 1, dewi.Id, t.AddMinutes(30));
+        completed.AddPart(parts["PASTE-MX4"], 1, dewi.Id, t.AddMinutes(30));
         completed.ChangeStatus(TicketStatus.Completed, dewi.Id, t.AddMinutes(70));
 
         // 4. Paid and handed back.
@@ -114,7 +114,7 @@ public static class DbInitializer
         var pickedUp = ServiceTicket.Create(CodeFor(t), devices[3].Id, "Kipas berisik dan laptop cepat panas", budi.Id, cashier.Id, t);
         pickedUp.ChangeStatus(TicketStatus.InProgress, budi.Id, t.AddMinutes(5));
         pickedUp.UpdateDiagnosis("Bersihkan kipas dan ganti thermal paste", 75_000m);
-        pickedUp.AddPart(parts["PASTE-MX4"], 1);
+        pickedUp.AddPart(parts["PASTE-MX4"], 1, budi.Id, t.AddMinutes(20));
         pickedUp.ChangeStatus(TicketStatus.Completed, budi.Id, t.AddMinutes(40));
         pickedUp.RecordPayment(pickedUp.TotalAmount, PaymentMethod.Qris, cashier.Id, t.AddMinutes(60));
 
@@ -134,17 +134,20 @@ public static class DbInitializer
             new User { Username = "teknisi1", PasswordHash = demoPasswordHash, FullName = "Budi Teknisi", Role = UserRole.Technician },
             new User { Username = "teknisi2", PasswordHash = demoPasswordHash, FullName = "Dewi Teknisi", Role = UserRole.Technician });
 
+        // Created by the system (userId: null) a day before the demo tickets, so in each part's
+        // stock history the opening stock comes before the units used on tickets.
+        var stockedAt = now.AddDays(-1);
         db.SpareParts.AddRange(
-            new SparePart("LCD-14-FHD", "LCD 14\" FHD IPS", 6, 2, 1_250_000m),
-            new SparePart("LCD-156-FHD", "LCD 15.6\" FHD IPS", 4, 2, 1_450_000m),
-            new SparePart("SSD-512-NVME", "SSD NVMe 512GB", 10, 3, 650_000m),
-            new SparePart("RAM-8-DDR4", "RAM SODIMM 8GB DDR4", 12, 4, 380_000m),
-            new SparePart("KB-ASUS-14", "Keyboard laptop 14\"", 3, 2, 275_000m),
-            new SparePart("BAT-LP-3C", "Baterai laptop 3 cell", 2, 2, 520_000m),
-            new SparePart("FAN-LP-UNI", "Kipas prosesor laptop", 8, 3, 150_000m),
-            new SparePart("PASTE-MX4", "Thermal paste MX-4", 20, 5, 85_000m),
-            new SparePart("LCD-HP-A54", "LCD + touchscreen HP 6.4\"", 3, 1, 900_000m),
-            new SparePart("CHG-USBC-65", "Charger USB-C 65W", 5, 2, 310_000m));
+            new SparePart("LCD-14-FHD", "LCD 14\" FHD IPS", 6, 2, 1_250_000m, userId: null, stockedAt),
+            new SparePart("LCD-156-FHD", "LCD 15.6\" FHD IPS", 4, 2, 1_450_000m, userId: null, stockedAt),
+            new SparePart("SSD-512-NVME", "SSD NVMe 512GB", 10, 3, 650_000m, userId: null, stockedAt),
+            new SparePart("RAM-8-DDR4", "RAM SODIMM 8GB DDR4", 12, 4, 380_000m, userId: null, stockedAt),
+            new SparePart("KB-ASUS-14", "Keyboard laptop 14\"", 3, 2, 275_000m, userId: null, stockedAt),
+            new SparePart("BAT-LP-3C", "Baterai laptop 3 cell", 2, 2, 520_000m, userId: null, stockedAt),
+            new SparePart("FAN-LP-UNI", "Kipas prosesor laptop", 8, 3, 150_000m, userId: null, stockedAt),
+            new SparePart("PASTE-MX4", "Thermal paste MX-4", 20, 5, 85_000m, userId: null, stockedAt),
+            new SparePart("LCD-HP-A54", "LCD + touchscreen HP 6.4\"", 3, 1, 900_000m, userId: null, stockedAt),
+            new SparePart("CHG-USBC-65", "Charger USB-C 65W", 5, 2, 310_000m, userId: null, stockedAt));
 
         var customers = new[]
         {

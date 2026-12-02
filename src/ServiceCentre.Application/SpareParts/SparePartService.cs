@@ -8,7 +8,7 @@ using ServiceCentre.Domain.Inventory;
 
 namespace ServiceCentre.Application.SpareParts;
 
-public class SparePartService(IAppDbContext db)
+public class SparePartService(IAppDbContext db, IClock clock, ICurrentUser currentUser)
 {
     private static readonly Dictionary<string, Expression<Func<SparePart, object>>> Sorts = new()
     {
@@ -43,7 +43,7 @@ public class SparePartService(IAppDbContext db)
 
     public async Task<SparePartDto> CreateAsync(CreateSparePartRequest request, CancellationToken ct)
     {
-        var part = new SparePart(request.Sku.ToUpperInvariant(), request.Name, request.Stock, request.MinStock, request.Price);
+        var part = new SparePart(request.Sku.ToUpperInvariant(), request.Name, request.Stock, request.MinStock, request.Price, currentUser.UserId, clock.UtcNow);
         db.SpareParts.Add(part);
         await db.SaveChangesAsync(ct); // duplicate SKU -> unique index -> 409 resource.duplicate
         return ToDto(part);
@@ -64,14 +64,15 @@ public class SparePartService(IAppDbContext db)
         var part = await FindAsync(id, ct);
         if (request.Delta > 0)
         {
-            part.Restock(request.Delta);
+            part.Receive(request.Delta, currentUser.UserId, clock.UtcNow);
         }
         else
         {
-            part.Deduct(-request.Delta); // below zero -> DomainException stock.insufficient -> 409
+            // below zero -> DomainException stock.insufficient -> 409
+            part.WriteOff(-request.Delta, currentUser.UserId, clock.UtcNow);
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct); // UPDATE the stock + INSERT the movement, one transaction
         return ToDto(part);
     }
 

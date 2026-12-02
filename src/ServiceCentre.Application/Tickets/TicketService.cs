@@ -167,9 +167,9 @@ public class TicketService(IAppDbContext db, IClock clock, ICurrentUser currentU
         var part = await db.SpareParts.SingleOrDefaultAsync(p => p.Id == request.SparePartId, ct)
             ?? throw new NotFoundException("Spare part", request.SparePartId);
 
-        var line = ticket.AddPart(part, request.Quantity); // deducts stock in memory
+        var line = ticket.AddPart(part, request.Quantity, currentUser.UserId, clock.UtcNow); // deducts stock in memory
 
-        // One SaveChanges = one transaction: INSERT the ticket line + UPDATE the stock.
+        // One SaveChanges = one transaction: INSERT the ticket line and the stock movement + UPDATE the stock.
         // The stock UPDATE carries "WHERE RowVersion = <value we read>". If another request
         // changed this spare part since we loaded it, no row matches, EF throws
         // DbUpdateConcurrencyException, the transaction rolls back and the API answers
@@ -184,7 +184,7 @@ public class TicketService(IAppDbContext db, IClock clock, ICurrentUser currentU
         var ticket = await LoadForUpdateAsync(id, ct);
         EnsureCanWorkOn(ticket);
 
-        ticket.RemovePart(ticketPartId); // restocks; unknown id -> ticket.part_not_found (404)
+        ticket.RemovePart(ticketPartId, currentUser.UserId, clock.UtcNow); // restocks; unknown id -> ticket.part_not_found (404)
         await db.SaveChangesAsync(ct);
     }
 
