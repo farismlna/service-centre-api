@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using ServiceCentre.Domain.Customers;
 using ServiceCentre.Domain.Inventory;
 using ServiceCentre.Domain.Tickets;
@@ -19,6 +20,9 @@ public interface IAppDbContext
     DbSet<StockMovement> StockMovements { get; }
     DbSet<TicketPart> TicketParts { get; }
     DbSet<Payment> Payments { get; }
+
+    // Lets a use case forget entities from a failed save before it retries.
+    ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

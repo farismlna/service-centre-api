@@ -44,6 +44,28 @@ public class TicketsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Tickets_created_at_the_same_moment_all_get_their_own_number()
+    {
+        factory.Clock.UtcNow = new DateTime(2031, 6, 6, 3, 0, 0, DateTimeKind.Utc); // a day no other test uses
+        var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);
+        var devices = new List<int>();
+        for (var i = 0; i < 8; i++)
+        {
+            devices.Add((await NewDeviceAsync(cashier)).DeviceId);
+        }
+
+        // Eight front-desk requests land together, so they all count the same number of tickets
+        // for the day and pick the same next code; the losers must retry instead of failing.
+        var responses = await Task.WhenAll(devices.Select(deviceId =>
+            cashier.PostAsJsonAsync("/api/tickets", new { deviceId, complaint = "Datang bersamaan" })));
+
+        responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.Created);
+        var codes = await Task.WhenAll(responses.Select(async r =>
+            (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()));
+        codes.Order().ShouldBe(Enumerable.Range(1, 8).Select(n => $"SC-20310606-{n:D4}"));
+    }
+
+    [Fact]
     public async Task Create_for_unknown_device_returns_404()
     {
         var cashier = await factory.CreateClientAsAsync(UserRole.Cashier);

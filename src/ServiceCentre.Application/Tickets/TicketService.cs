@@ -24,6 +24,8 @@ public class TicketService(IAppDbContext db, IClock clock, ICurrentUser currentU
 
     public static IEnumerable<string> SortKeys => Sorts.Keys;
 
+    private const int MaxCodeAttempts = 10;
+
     public async Task<PagedResult<TicketSummaryDto>> ListAsync(TicketListQuery query, CancellationToken ct)
     {
         var tickets = db.ServiceTickets.AsNoTracking();
@@ -109,12 +111,31 @@ public class TicketService(IAppDbContext db, IClock clock, ICurrentUser currentU
         }
         await EnsureActiveTechnicianAsync(request.TechnicianId, ct);
 
-        var code = await codes.NextAsync(ct);
-        var ticket = ServiceTicket.Create(code, request.DeviceId, request.Complaint, request.TechnicianId, currentUser.UserId, clock.UtcNow);
-        db.ServiceTickets.Add(ticket);
-        await db.SaveChangesAsync(ct);
-
-        return await GetAsync(ticket.Id, ct);
+        // Requests arriving together count the same tickets for the day and pick the same code;
+        // the unique index on Code lets only one of them in. The others retry with a fresh count.
+        // Every round lets at least one request through, so N simultaneous requests need at most
+        // N attempts; the cap only stops an endless loop if something else keeps failing.
+        for (var attempt = 1; ; attempt++)
+        {
+            var code = await codes.NextAsync(ct);
+            var ticket = ServiceTicket.Create(code, request.DeviceId, request.Complaint, request.TechnicianId, currentUser.UserId, clock.UtcNow);
+            db.ServiceTickets.Add(ticket);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return await GetAsync(ticket.Id, ct);
+            }
+            catch (DbUpdateException) when (attempt < MaxCodeAttempts)
+            {
+                // Nothing was saved. Drop the failed ticket (only reads happened before it, so the
+                // tracker holds nothing else) and retry only if its code was the problem.
+                db.ChangeTracker.Clear();
+                if (!await db.ServiceTickets.AnyAsync(t => t.Code == code, ct))
+                {
+                    throw;
+                }
+            }
+        }
     }
 
     public async Task<TicketDetailDto> AssignTechnicianAsync(int id, AssignTechnicianRequest request, CancellationToken ct)
