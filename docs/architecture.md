@@ -223,7 +223,10 @@ row from the migration. `GET /api/spare-parts/{id}/movements` reads it newest fi
 
 **Uniqueness is enforced by the database.** Usernames, phone numbers, SKUs and ticket codes have
 unique indexes. Services do not "check then insert" (which races); a violation is translated into
-`409 resource.duplicate`.
+`409 resource.duplicate`. The one exception is the ticket code, which the server picks itself: two
+tickets created at the same moment count the same tickets for the day and pick the same number, so
+the request that loses at the unique index retries with a fresh count instead of failing. An
+integration test creates eight tickets in parallel and expects eight consecutive numbers.
 
 **Consistent errors.** Every failure is an RFC 9457 ProblemDetails response. Business-rule
 violations carry a stable `code` (for example `ticket.invalid_transition`, `stock.insufficient`)
@@ -239,6 +242,4 @@ cannot: unique indexes, `rowversion`, transactions and the SQL that EF generates
 
 ## Known limitations
 
-- Two tickets created in the very same instant can compute the same daily number; the unique index
-  rejects the second (409) and the client has to resend.
 - Access tokens last 60 minutes and there are no refresh tokens.

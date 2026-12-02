@@ -37,7 +37,7 @@ are not open to the public; run the project locally to try them.
 - **Consistent API behaviour:** paging, filtering and whitelisted sorting on every list;
   FluentValidation; RFC 9457 ProblemDetails errors with stable error codes.
 - **Reports on Jakarta time (WIB)** computed in SQL from UTC data.
-- **162 automated tests:** 64 unit tests for the domain rules (no database) and 98 integration tests
+- **163 automated tests:** 64 unit tests for the domain rules (no database) and 99 integration tests
   over HTTP against a real SQL Server started by Testcontainers. GitHub Actions runs them on every push.
 - **Docker Compose** runs the API and SQL Server with one command.
 
