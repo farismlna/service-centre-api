@@ -32,11 +32,12 @@ are not open to the public; run the project locally to try them.
   assigned to them.
 - **Stock that stays correct under load:** using a part deducts stock in the same transaction, and
   optimistic concurrency (`rowversion`) stops two technicians from taking the last unit, proven by an
-  integration test that fires both requests in parallel.
+  integration test that fires both requests in parallel. Every stock change (goods received,
+  write-offs, parts used or returned by tickets) is kept as a movement history with who, when and why.
 - **Consistent API behaviour:** paging, filtering and whitelisted sorting on every list;
   FluentValidation; RFC 9457 ProblemDetails errors with stable error codes.
 - **Reports on Jakarta time (WIB)** computed in SQL from UTC data.
-- **149 automated tests:** 59 unit tests for the domain rules (no database) and 90 integration tests
+- **162 automated tests:** 64 unit tests for the domain rules (no database) and 98 integration tests
   over HTTP against a real SQL Server started by Testcontainers. GitHub Actions runs them on every push.
 - **Docker Compose** runs the API and SQL Server with one command.
 
@@ -75,6 +76,7 @@ data model (ERD) and the reasoning behind each design decision.
 | Parts, diagnosis and labour cost can change only while the ticket is open | `409 ticket.not_editable` |
 | Using more parts than in stock is refused and nothing is saved | `409 stock.insufficient` |
 | Cancelling a ticket puts its parts back in stock | — |
+| Every stock change is recorded in the part's history in the same transaction | — |
 | Payment requires a Completed ticket and must equal labour + parts exactly | `409 payment.amount_mismatch` |
 | PickedUp is reached only by recording the payment | `409 ticket.payment_required` |
 | Customers, devices and parts used by tickets cannot be deleted | `409 resource.in_use` |
@@ -172,7 +174,7 @@ Errors always look like this:
 | Users | `GET /api/users`, `GET/PUT /api/users/{id}`, `POST /api/users` |
 | Customers | `GET/POST /api/customers`, `GET/PUT/DELETE /api/customers/{id}` |
 | Devices | `GET/POST /api/customers/{id}/devices`, `GET/PUT/DELETE /api/customers/{id}/devices/{deviceId}` |
-| Spare parts | `GET/POST /api/spare-parts`, `GET/PUT/DELETE /api/spare-parts/{id}`, `POST /api/spare-parts/{id}/stock-adjustments` |
+| Spare parts | `GET/POST /api/spare-parts`, `GET/PUT/DELETE /api/spare-parts/{id}`, `POST /api/spare-parts/{id}/stock-adjustments`, `GET /api/spare-parts/{id}/movements` |
 | Tickets | `GET/POST /api/tickets`, `GET /api/tickets/{id}`, `GET /api/tickets/{id}/history`, `PUT /api/tickets/{id}/technician`, `PATCH /api/tickets/{id}/diagnosis`, `PATCH /api/tickets/{id}/status`, `POST /api/tickets/{id}/parts`, `DELETE /api/tickets/{id}/parts/{partId}`, `POST /api/tickets/{id}/payment` |
 | Reports | `GET /api/reports/revenue?year=`, `GET /api/reports/technician-workload?from=&to=`, `GET /api/reports/low-stock` |
 | Health | `GET /health` |

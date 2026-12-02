@@ -98,6 +98,9 @@ erDiagram
     Users ||--o{ TicketStatusHistories : "changed by"
     ServiceTickets ||--o{ TicketParts : uses
     SpareParts ||--o{ TicketParts : "taken from"
+    SpareParts ||--o{ StockMovements : "history"
+    ServiceTickets |o--o{ StockMovements : "caused"
+    Users |o--o{ StockMovements : "made by"
     ServiceTickets ||--o| Payments : "paid by"
     Users ||--o{ Payments : "received by"
 
@@ -156,6 +159,17 @@ erDiagram
         decimal Price
         bytes RowVersion "optimistic concurrency"
     }
+    StockMovements {
+        int Id PK
+        int SparePartId FK
+        string Type "Initial, Received, WrittenOff, UsedOnTicket, ReturnedFromTicket, TicketCancelled"
+        int Quantity "signed: + in, - out"
+        int StockAfter
+        int TicketId FK "nullable"
+        int UserId FK "nullable for system rows"
+        datetime OccurredAt
+        string Note
+    }
     TicketParts {
         int Id PK
         int TicketId FK
@@ -178,7 +192,7 @@ All timestamps are stored in UTC. Money is `decimal(18,2)`; enums are stored as 
 ## Design decisions
 
 **Rich domain model.** `ServiceTicket` and `SparePart` expose methods (`ChangeStatus`, `AddPart`,
-`RecordPayment`, `Deduct`) and keep their state behind `private set`. Rules cannot be bypassed by
+`RecordPayment`, `Receive`, `WriteOff`) and keep their state behind `private set`. Rules cannot be bypassed by
 setting a property, and they are unit-tested in milliseconds without a database.
 
 **No repository layer, no MediatR.** EF Core's `DbContext` already is a unit of work and each
@@ -198,6 +212,14 @@ ticket line and the matching stock change are committed together or not at all.
 no row matches, the transaction rolls back and the API answers `409 stock.concurrency_conflict`.
 An integration test fires two requests for the last unit in parallel and expects exactly one
 success; with the concurrency check disabled the same test fails every time.
+
+**Stock history written by the entity.** `Stock` has no public setter, and every method that changes
+it (`Receive`, `WriteOff`, and the ticket's `AddPart`, `RemovePart` and cancellation) also appends a
+`StockMovement` with the signed quantity, the stock after the change, who made it and which ticket
+caused it. The row is inserted in the same `SaveChangesAsync` as the stock `UPDATE`, under the same
+`rowversion` check, so the history cannot drift from the stock: for every part the movements add up
+to `Stock`. Parts that existed before the history was introduced got one `Initial` opening-balance
+row from the migration. `GET /api/spare-parts/{id}/movements` reads it newest first.
 
 **Uniqueness is enforced by the database.** Usernames, phone numbers, SKUs and ticket codes have
 unique indexes. Services do not "check then insert" (which races); a violation is translated into
@@ -220,4 +242,3 @@ cannot: unique indexes, `rowversion`, transactions and the SQL that EF generates
 - Two tickets created in the very same instant can compute the same daily number; the unique index
   rejects the second (409) and the client has to resend.
 - Access tokens last 60 minutes and there are no refresh tokens.
-- Stock adjustments are not kept as a movement history; only the current stock is stored.
