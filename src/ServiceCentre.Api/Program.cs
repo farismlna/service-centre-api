@@ -31,6 +31,9 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+
+    // The API has no page of its own; someone opening the bare site URL lands on Swagger.
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 }
 
 app.UseAuthentication();

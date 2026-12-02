@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using ServiceCentre.IntegrationTests.Infrastructure;
 using Shouldly;
 
@@ -26,5 +27,25 @@ public class SwaggerTests(ApiFactory factory)
         var response = await withSwagger.CreateClient().GetAsync("/swagger/v1/swagger.json");
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Root_redirects_to_swagger_when_it_is_enabled()
+    {
+        using var withSwagger = factory.WithWebHostBuilder(b => b.UseSetting("Swagger:Enabled", "true"));
+        var client = withSwagger.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var response = await client.GetAsync("/");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.ShouldBe("/swagger");
+    }
+
+    [Fact]
+    public async Task Root_returns_404_when_swagger_is_off()
+    {
+        var response = await factory.CreateClient().GetAsync("/");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 }
