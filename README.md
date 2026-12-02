@@ -12,7 +12,8 @@ Clean Architecture. All demo data is fictional.
 **Swagger UI:** <https://frismlna.runasp.net/swagger>
 
 Call `POST /api/auth/login` with one of the accounts below, press **Authorize** and paste the
-`accessToken`.
+`accessToken`. It lasts 15 minutes; send the `refreshToken` to `POST /api/auth/refresh` for a new
+pair.
 
 | Username | Role | Password |
 |---|---|---|
@@ -29,7 +30,9 @@ are not open to the public; run the project locally to try them.
   Cancelled). Illegal moves are rejected, every change is recorded with who and when, and a ticket
   can only reach PickedUp by recording its payment.
 - **Role-based JWT auth** for Admin, Cashier and Technician; technicians can only change tickets
-  assigned to them.
+  assigned to them. Short-lived access tokens come with rotating refresh tokens that are stored only
+  as hashes, can be revoked on logout or deactivation, and sign the whole login out if an old one is
+  reused.
 - **Stock that stays correct under load:** using a part deducts stock in the same transaction, and
   optimistic concurrency (`rowversion`) stops two technicians from taking the last unit, proven by an
   integration test that fires both requests in parallel. Every stock change (goods received,
@@ -37,7 +40,7 @@ are not open to the public; run the project locally to try them.
 - **Consistent API behaviour:** paging, filtering and whitelisted sorting on every list;
   FluentValidation; RFC 9457 ProblemDetails errors with stable error codes.
 - **Reports on Jakarta time (WIB)** computed in SQL from UTC data.
-- **163 automated tests:** 64 unit tests for the domain rules (no database) and 99 integration tests
+- **178 automated tests:** 68 unit tests for the domain rules (no database) and 110 integration tests
   over HTTP against a real SQL Server started by Testcontainers. GitHub Actions runs them on every push.
 - **Docker Compose** runs the API and SQL Server with one command.
 
@@ -47,7 +50,7 @@ are not open to the public; run the project locally to try them.
 |---|---|
 | Runtime | .NET 10, ASP.NET Core Web API (controllers) |
 | Data | EF Core 10 code-first migrations, SQL Server 2022 |
-| Auth | JWT bearer tokens, ASP.NET Core Identity password hasher (PBKDF2) |
+| Auth | JWT bearer tokens, rotating refresh tokens, ASP.NET Core Identity password hasher (PBKDF2) |
 | Validation & errors | FluentValidation, ProblemDetails (RFC 9457) |
 | Docs | Swagger / OpenAPI (Swashbuckle) |
 | Tests | xUnit, Shouldly, `WebApplicationFactory`, Testcontainers.MsSql |
@@ -170,7 +173,7 @@ Errors always look like this:
 
 | Resource | Endpoints |
 |---|---|
-| Auth | `POST /api/auth/login` |
+| Auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` |
 | Users | `GET /api/users`, `GET/PUT /api/users/{id}`, `POST /api/users` |
 | Customers | `GET/POST /api/customers`, `GET/PUT/DELETE /api/customers/{id}` |
 | Devices | `GET/POST /api/customers/{id}/devices`, `GET/PUT/DELETE /api/customers/{id}/devices/{deviceId}` |

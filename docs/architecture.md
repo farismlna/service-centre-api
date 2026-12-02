@@ -103,6 +103,7 @@ erDiagram
     Users |o--o{ StockMovements : "made by"
     ServiceTickets ||--o| Payments : "paid by"
     Users ||--o{ Payments : "received by"
+    Users ||--o{ RefreshTokens : "signed in with"
 
     Users {
         int Id PK
@@ -111,6 +112,15 @@ erDiagram
         string FullName
         string Role "Admin, Cashier, Technician"
         bool IsActive
+    }
+    RefreshTokens {
+        int Id PK
+        int UserId FK
+        string TokenHash UK "SHA-256 hex"
+        guid FamilyId "one per login"
+        datetime CreatedAt
+        datetime ExpiresAt
+        datetime RevokedAt "concurrency token"
     }
     Customers {
         int Id PK
@@ -228,6 +238,15 @@ tickets created at the same moment count the same tickets for the day and pick t
 the request that loses at the unique index retries with a fresh count instead of failing. An
 integration test creates eight tickets in parallel and expects eight consecutive numbers.
 
+**Short access tokens, rotating refresh tokens.** A JWT cannot be revoked, so it lasts only 15
+minutes. Login also returns a refresh token: 32 random bytes, of which the database keeps only the
+SHA-256 hash, valid for 7 days. `POST /api/auth/refresh` spends it and returns a new pair, reading the
+user's role and `IsActive` again, so an admin's change applies within one access-token lifetime.
+Every token from one login shares a `FamilyId`; if a token that was already spent comes back, a copy
+was taken, so the whole family is revoked and both holders must log in again. `RevokedAt` is a
+concurrency token, so two refreshes of the same token at once issue only one new pair. Logout
+revokes the login the token belongs to, and deactivating a user revokes all of that user's tokens.
+
 **Consistent errors.** Every failure is an RFC 9457 ProblemDetails response. Business-rule
 violations carry a stable `code` (for example `ticket.invalid_transition`, `stock.insufficient`)
 that clients can switch on; validation failures carry an `errors` object per field.
@@ -242,4 +261,9 @@ cannot: unique indexes, `rowversion`, transactions and the SQL that EF generates
 
 ## Known limitations
 
-- Access tokens last 60 minutes and there are no refresh tokens.
+- An access token stays valid until it expires (at most 15 minutes), even after logout or
+  deactivation.
+- A client that loses the response to a refresh and sends the same token again is signed out,
+  because that looks the same as a stolen token being reused.
+- Expired and revoked refresh-token rows are never deleted; a scheduled cleanup would be needed at
+  scale.
