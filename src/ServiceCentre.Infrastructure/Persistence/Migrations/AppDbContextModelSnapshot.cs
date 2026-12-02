@@ -355,6 +355,49 @@ namespace ServiceCentre.Infrastructure.Persistence.Migrations
                     b.ToTable("TicketStatusHistories");
                 });
 
+            modelBuilder.Entity("ServiceCentre.Domain.Users.RefreshToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshTokens");
+                });
+
             modelBuilder.Entity("ServiceCentre.Domain.Users.User", b =>
                 {
                     b.Property<int>("Id")
@@ -495,6 +538,17 @@ namespace ServiceCentre.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("ChangedBy");
+                });
+
+            modelBuilder.Entity("ServiceCentre.Domain.Users.RefreshToken", b =>
+                {
+                    b.HasOne("ServiceCentre.Domain.Users.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ServiceCentre.Domain.Customers.Customer", b =>

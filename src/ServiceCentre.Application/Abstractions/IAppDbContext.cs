@@ -12,6 +12,7 @@ namespace ServiceCentre.Application.Abstractions;
 public interface IAppDbContext
 {
     DbSet<User> Users { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Customer> Customers { get; }
     DbSet<Device> Devices { get; }
     DbSet<ServiceTicket> ServiceTickets { get; }
