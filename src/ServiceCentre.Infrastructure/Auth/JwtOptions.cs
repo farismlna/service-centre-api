@@ -13,7 +13,9 @@ public sealed class JwtOptions
     public string Issuer { get; init; } = "ServiceCentre";
     public string Audience { get; init; } = "ServiceCentre";
     public string SigningKey { get; init; } = "";
-    public int ExpiryMinutes { get; init; } = 60;
+    // Access tokens cannot be revoked, so they stay short; the refresh token keeps the user signed in.
+    public int ExpiryMinutes { get; init; } = 15;
+    public int RefreshTokenDays { get; init; } = 7;
 
     public SymmetricSecurityKey CreateSigningKey() => new(Encoding.UTF8.GetBytes(SigningKey));
 

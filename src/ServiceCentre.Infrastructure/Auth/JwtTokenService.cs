@@ -10,6 +10,8 @@ namespace ServiceCentre.Infrastructure.Auth;
 // JwtBearer validates against, even when tests pin IClock to another date.
 public sealed class JwtTokenService(JwtOptions options, TimeProvider time) : ITokenService
 {
+    public TimeSpan RefreshTokenLifetime => TimeSpan.FromDays(options.RefreshTokenDays);
+
     public TokenResult CreateToken(User user)
     {
         var now = time.GetUtcNow().UtcDateTime;

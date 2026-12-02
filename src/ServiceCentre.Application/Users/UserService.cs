@@ -7,7 +7,7 @@ using ServiceCentre.Domain.Users;
 
 namespace ServiceCentre.Application.Users;
 
-public class UserService(IAppDbContext db, IPasswordHasher hasher)
+public class UserService(IAppDbContext db, IPasswordHasher hasher, IClock clock)
 {
     private static readonly Dictionary<string, Expression<Func<User, object>>> Sorts = new()
     {
@@ -66,10 +66,23 @@ public class UserService(IAppDbContext db, IPasswordHasher hasher)
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == id, ct)
             ?? throw new NotFoundException("User", id);
 
+        var deactivating = user.IsActive && !request.IsActive;
         user.FullName = request.FullName;
         user.Role = request.Role;
         user.IsActive = request.IsActive;
         await db.SaveChangesAsync(ct);
+
+        // Deactivating signs the user out everywhere, so reactivating later does not bring an old
+        // login back. This runs after the save as one set-based UPDATE: it cannot lose a race with a
+        // refresh happening at the same moment (a tracked revoke would fail the whole update), and
+        // if it never runs, a refresh still refuses the user while IsActive is false.
+        if (deactivating)
+        {
+            await db.RefreshTokens
+                .Where(t => t.UserId == id && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, clock.UtcNow), ct);
+        }
+
         return ToDto(user);
     }
 
