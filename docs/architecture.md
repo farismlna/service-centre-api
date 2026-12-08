@@ -247,6 +247,14 @@ was taken, so the whole family is revoked and both holders must log in again. `R
 concurrency token, so two refreshes of the same token at once issue only one new pair. Logout
 revokes the login the token belongs to, and deactivating a user revokes all of that user's tokens.
 
+**Rate-limited login and refresh.** The demo is public and its accounts share a database with the
+admin account, so the two anonymous endpoints that check a secret use ASP.NET Core's built-in rate
+limiter: one fixed window per client IP, 5 requests a minute by default
+(`RateLimiting:Auth:PermitLimit`, `RateLimiting:Auth:WindowSeconds`). Over the limit the API answers
+`429` with a `Retry-After` header and the usual ProblemDetails body. The IP is the caller as IIS or
+Kestrel sees it; `X-Forwarded-For` is ignored, because trusting it would let a script send a new fake
+address with every request.
+
 **Consistent errors.** Every failure is an RFC 9457 ProblemDetails response. Business-rule
 violations carry a stable `code` (for example `ticket.invalid_transition`, `stock.insufficient`)
 that clients can switch on; validation failures carry an `errors` object per field.
@@ -267,3 +275,7 @@ cannot: unique indexes, `rowversion`, transactions and the SQL that EF generates
   because that looks the same as a stolen token being reused.
 - Expired and revoked refresh-token rows are never deleted; a scheduled cleanup would be needed at
   scale.
+- The login limit is kept in memory: it resets when the app restarts and is not shared between
+  instances. Users behind one shared IP (an office network) share one limit. Behind a reverse proxy
+  that hides the client address, every caller would share it; that host would need forwarded headers
+  configured with its known proxy addresses.

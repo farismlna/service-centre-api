@@ -13,7 +13,8 @@ Clean Architecture. All demo data is fictional.
 
 Call `POST /api/auth/login` with one of the accounts below, press **Authorize** and paste the
 `accessToken`. It lasts 15 minutes; send the `refreshToken` to `POST /api/auth/refresh` for a new
-pair.
+pair. Login and refresh together allow 5 requests a minute from one IP address; after that the API
+answers `429 Too Many Requests` until the minute is over.
 
 | Username | Role | Password |
 |---|---|---|
@@ -32,7 +33,7 @@ are not open to the public; run the project locally to try them.
 - **Role-based JWT auth** for Admin, Cashier and Technician; technicians can only change tickets
   assigned to them. Short-lived access tokens come with rotating refresh tokens that are stored only
   as hashes, can be revoked on logout or deactivation, and sign the whole login out if an old one is
-  reused.
+  reused. Login and refresh are rate-limited per IP address against password guessing.
 - **Stock that stays correct under load:** using a part deducts stock in the same transaction, and
   optimistic concurrency (`rowversion`) stops two technicians from taking the last unit, proven by an
   integration test that fires both requests in parallel. Every stock change (goods received,
@@ -40,7 +41,7 @@ are not open to the public; run the project locally to try them.
 - **Consistent API behaviour:** paging, filtering and whitelisted sorting on every list;
   FluentValidation; RFC 9457 ProblemDetails errors with stable error codes.
 - **Reports on Jakarta time (WIB)** computed in SQL from UTC data.
-- **180 automated tests:** 68 unit tests for the domain rules (no database) and 112 integration tests
+- **185 automated tests:** 68 unit tests for the domain rules (no database) and 117 integration tests
   over HTTP against a real SQL Server started by Testcontainers. GitHub Actions runs them on every push.
 - **Docker Compose** runs the API and SQL Server with one command.
 
