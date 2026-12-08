@@ -31,6 +31,16 @@ public sealed class JwtOptions
                 "dotnet user-secrets set \"Jwt:SigningKey\" \"<random 64 characters>\" --project src/ServiceCentre.Api");
         }
 
+        // A lifetime of 0 or less would let the API start and then expire every token at once.
+        if (options.ExpiryMinutes <= 0)
+        {
+            throw new InvalidOperationException($"Jwt:ExpiryMinutes must be greater than 0 (got {options.ExpiryMinutes}).");
+        }
+        if (options.RefreshTokenDays <= 0)
+        {
+            throw new InvalidOperationException($"Jwt:RefreshTokenDays must be greater than 0 (got {options.RefreshTokenDays}).");
+        }
+
         return options;
     }
 }

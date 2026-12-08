@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using ServiceCentre.Domain.Users;
 using ServiceCentre.IntegrationTests.Infrastructure;
 using Shouldly;
@@ -105,5 +106,18 @@ public class AuthTests(ApiFactory factory)
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         response.Content.Headers.ContentType!.MediaType.ShouldBe(ProblemJson);
+    }
+
+    // A lifetime of 0 would let the API start and then expire every token at once.
+    [Theory]
+    [InlineData("Jwt:ExpiryMinutes", "0")]
+    [InlineData("Jwt:RefreshTokenDays", "-1")]
+    public void Startup_rejects_a_token_lifetime_that_is_not_positive(string key, string value)
+    {
+        using var broken = factory.WithWebHostBuilder(b => b.UseSetting(key, value));
+
+        var error = Should.Throw<InvalidOperationException>(() => broken.CreateClient());
+
+        error.Message.ShouldContain(key);
     }
 }
