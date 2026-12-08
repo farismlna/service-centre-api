@@ -44,6 +44,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Seed:AdminPassword", AdminPassword);
         builder.UseSetting("Seed:DemoPassword", DemoPassword);
         builder.UseSetting("Seed:DemoData", "false");
+        // Every test logs in through the same test server, so the login limit is lifted here;
+        // RateLimitingTests sets its own low limit.
+        builder.UseSetting("RateLimiting:Auth:PermitLimit", "100000");
 
         builder.ConfigureTestServices(services =>
         {
